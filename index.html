@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#000000">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <title>Digitaluhr</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: #000000;
+      color: #00ff66;
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    #clock {
+      font-size: 18vw;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      text-align: center;
+      transition: transform 0.2s ease, color 0.2s ease;
+      cursor: pointer;
+    }
+
+    #clock.hud {
+      transform: scaleX(-1);
+    }
+
+    #controls {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: rgba(25, 25, 30, 0.92);
+      border: 1px solid #333;
+      border-radius: 16px;
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      width: 94%;
+      max-width: 560px;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+
+    #controls.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #ccc;
+      font-size: 0.9rem;
+    }
+
+    select, button {
+      background-color: #2a2a32;
+      color: #fff;
+      border: 1px solid #444;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    input[type="color"] {
+      border: none;
+      width: 34px;
+      height: 34px;
+      background: none;
+      cursor: pointer;
+    }
+
+    button.active {
+      background-color: #00aa44;
+      border-color: #00ff66;
+      color: #000;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="clock">00:00:00</div>
+
+  <div id="controls">
+    <div class="control-group">
+      <label for="fontSelect">Schrift:</label>
+      <select id="fontSelect">
+        <option value="system-ui, -apple-system, sans-serif">Modern</option>
+        <option value="'Courier New', monospace">Digital</option>
+        <option value="Georgia, serif">Klassisch</option>
+        <option value="Impact, sans-serif">Fett</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label for="colorPicker">Farbe:</label>
+      <input type="color" id="colorPicker" value="#00ff66">
+    </div>
+
+    <button id="hudBtn">HUD</button>
+    <button id="wakeBtn">Display an</button>
+    <button id="fullscreenBtn">Vollbild</button>
+  </div>
+
+<script>
+  const clockEl = document.getElementById('clock');
+  const controlsEl = document.getElementById('controls');
+  const fontSelect = document.getElementById('fontSelect');
+  const colorPicker = document.getElementById('colorPicker');
+  const hudBtn = document.getElementById('hudBtn');
+  const wakeBtn = document.getElementById('wakeBtn');
+  const fullscreenBtn = document.getElementById('fullscreenBtn');
+
+  let wakeLock = null;
+
+  function updateClock() {
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2, '0');
+    const m = String(now.getMinutes()).padStart(2, '0');
+    const s = String(now.getSeconds()).padStart(2, '0');
+    clockEl.textContent = `${h}:${m}:${s}`;
+  }
+  setInterval(updateClock, 200);
+  updateClock();
+
+  function loadSettings() {
+    const savedFont = localStorage.getItem('clock_font');
+    const savedColor = localStorage.getItem('clock_color');
+    const savedHud = localStorage.getItem('clock_hud') === 'true';
+
+    if (savedFont) {
+      clockEl.style.fontFamily = savedFont;
+      fontSelect.value = savedFont;
+    }
+    if (savedColor) {
+      clockEl.style.color = savedColor;
+      colorPicker.value = savedColor;
+    }
+    if (savedHud) {
+      clockEl.classList.add('hud');
+      hudBtn.classList.add('active');
+    }
+  }
+
+  fontSelect.addEventListener('change', (e) => {
+    clockEl.style.fontFamily = e.target.value;
+    localStorage.setItem('clock_font', e.target.value);
+  });
+
+  colorPicker.addEventListener('input', (e) => {
+    clockEl.style.color = e.target.value;
+    localStorage.setItem('clock_color', e.target.value);
+  });
+
+  hudBtn.addEventListener('click', () => {
+    const isHud = clockEl.classList.toggle('hud');
+    hudBtn.classList.toggle('active', isHud);
+    localStorage.setItem('clock_hud', isHud);
+  });
+
+  wakeBtn.addEventListener('click', async () => {
+    if (!('wakeLock' in navigator)) return;
+    try {
+      if (wakeLock === null) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeBtn.classList.add('active');
+        wakeLock.addEventListener('release', () => {
+          wakeLock = null;
+          wakeBtn.classList.remove('active');
+        });
+      } else {
+        await wakeLock.release();
+        wakeLock = null;
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  });
+
+  fullscreenBtn.addEventListener('click', async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    fullscreenBtn.classList.toggle('active', !!document.fullscreenElement);
+  });
+
+  clockEl.addEventListener('click', () => {
+    controlsEl.classList.toggle('hidden');
+  });
+
+  // Service Worker für Offline-Betrieb registrieren
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js');
+  }
+
+  loadSettings();
+</script>
+</body>
+</html>
